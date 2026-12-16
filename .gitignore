@@ -1,0 +1,12 @@
+.env
+secrets/
+data/
+output/
+*.jks
+*.keystore
+*.p12
+*.apk
+*.apkm
+*.xapk
+*.apks
+__pycache__/

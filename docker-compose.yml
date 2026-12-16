@@ -1,0 +1,52 @@
+services:
+  morphe-builder:
+    build: .
+    container_name: morphe-builder
+    restart: unless-stopped
+    user: "1000:1000"
+    env_file:
+      - .env
+    environment:
+      - TZ=${TZ:-America/Sao_Paulo}
+      - CRON_SCHEDULE=${CRON_SCHEDULE:-0 3 * * *}
+    volumes:
+      - ./config:/config
+      - ./secrets:/keys:ro
+      - ./data:/data
+      - ./output:/output
+    tmpfs:
+      - /tmp/morphe-work:size=2G,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # Limita RAM para evitar travar a VPS durante o patch (ajuste conforme sua VPS)
+    mem_limit: ${BUILDER_MEM_LIMIT:-3g}
+
+  morphe-server:
+    image: caddy:2-alpine
+    container_name: morphe-server
+    restart: unless-stopped
+    depends_on:
+      - morphe-builder
+    env_file:
+      - .env
+    ports:
+      # Por padrão escuta APENAS em localhost (ideal para Tailscale Serve ou SSH tunnel).
+      # Para expor com domínio HTTPS público, troque para "80:80" e "443:443".
+      - "${BIND_ADDRESS:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./output:/srv/output:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+
+volumes:
+  caddy_data:
+  caddy_config:

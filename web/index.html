@@ -1,0 +1,1072 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Morphe VPS Autobuilder</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #1a2130;
+      --border: #263042;
+      --text: #e6ecf5;
+      --muted: #8b98ad;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #16a34a;
+      --warning: #d97706;
+      --danger: #dc2626;
+      --info: #0284c7;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    a { color: #60a5fa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      background: rgba(255,255,255,0.06);
+      padding: 0.12rem 0.38rem;
+      border-radius: 6px;
+      font-size: 0.85em;
+    }
+    .container { max-width: 1180px; margin: 0 auto; padding: 1.25rem; }
+
+    /* Header */
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 1.25rem;
+    }
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #1e5aa8, #00afae);
+      display: grid; place-items: center; font-weight: 800; font-size: 1.15rem; color: #fff;
+    }
+    .brand h1 { margin: 0; font-size: 1.25rem; }
+    .brand small { color: var(--muted); display: block; font-size: 0.8rem; }
+
+    .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+
+    /* Buttons */
+    button, .btn {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    button:hover:not(:disabled), .btn:hover { background: #232d40; border-color: #3a4963; text-decoration: none; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); border-color: var(--primary-hover); }
+    .btn-danger { background: rgba(220, 38, 38, 0.14); border-color: rgba(220, 38, 38, 0.4); color: #fca5a5; }
+    .btn-danger:hover:not(:disabled) { background: rgba(220, 38, 38, 0.25); }
+    .btn-sm { padding: 0.32rem 0.65rem; font-size: 0.8rem; }
+
+    /* Pills & Badges */
+    .badge {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    }
+    .badge.ok, .badge.built, .badge.success { background: rgba(22,163,74,0.18); border-color: rgba(22,163,74,0.45); color: #86efac; }
+    .badge.up_to_date, .badge.noop, .badge.info { background: rgba(2,132,199,0.18); border-color: rgba(2,132,199,0.45); color: #7dd3fc; }
+    .badge.partial, .badge.skipped_circuit_breaker, .badge.warn { background: rgba(217,119,6,0.18); border-color: rgba(217,119,6,0.45); color: #fcd34d; }
+    .badge.failed, .badge.err { background: rgba(220,38,38,0.18); border-color: rgba(220,38,38,0.45); color: #fca5a5; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .pulse { animation: pulse 1.3s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 0.4rem; border-bottom: 1px solid var(--border); margin-bottom: 1.25rem; overflow-x: auto; }
+    .tab {
+      background: transparent; border: none; border-bottom: 2px solid transparent;
+      border-radius: 0; padding: 0.65rem 1rem; color: var(--muted); font-weight: 600;
+    }
+    .tab:hover { background: rgba(255,255,255,0.03); color: var(--text); }
+    .tab.active { color: #60a5fa; border-bottom-color: var(--primary); }
+
+    /* Cards & Grids */
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.9rem; margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 1.1rem;
+    }
+    .card h2, .card h3 { margin: 0 0 0.75rem 0; font-size: 1.02rem; }
+    .stat-label { color: var(--muted); font-size: 0.8rem; }
+    .stat-val { font-size: 1.35rem; font-weight: 700; margin-top: 0.25rem; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 0.75rem 0.65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    tr:last-child td { border-bottom: none; }
+
+    /* Forms */
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.85rem; }
+    label.field { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.84rem; color: var(--muted); }
+    label.field span strong { color: var(--text); }
+    input[type="text"], input[type="url"], select, textarea {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.9rem; font-family: inherit;
+    }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    .check-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-top: 0.5rem; }
+    .check-row label { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.88rem; cursor: pointer; }
+
+    /* Patch list */
+    .patch-browser {
+      border: 1px solid var(--border); border-radius: 10px; background: var(--bg);
+      max-height: 320px; overflow-y: auto; padding: 0.5rem; margin-top: 0.5rem;
+    }
+    .patch-item {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 0.75rem;
+      padding: 0.55rem 0.65rem; border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    .patch-item:last-child { border-bottom: none; }
+    .patch-name { font-weight: 600; font-size: 0.88rem; }
+    .patch-desc { color: var(--muted); font-size: 0.78rem; margin-top: 0.15rem; }
+    .patch-state-group { display: flex; gap: 0.25rem; flex-shrink: 0; }
+    .patch-state-btn {
+      padding: 0.2rem 0.5rem; font-size: 0.74rem; border-radius: 6px;
+      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+    }
+    .patch-state-btn.active-default { background: rgba(59,130,246,0.2); border-color: var(--primary); color: #93c5fd; }
+    .patch-state-btn.active-enable { background: rgba(22,163,74,0.22); border-color: var(--success); color: #86efac; }
+    .patch-state-btn.active-disable { background: rgba(220,38,38,0.22); border-color: var(--danger); color: #fca5a5; }
+
+    /* Logs */
+    pre.log-box {
+      background: #07090d; border: 1px solid var(--border); border-radius: 10px;
+      padding: 0.85rem; overflow: auto; max-height: 420px;
+      font-size: 0.8rem; line-height: 1.45; color: #cbd5e1; white-space: pre-wrap; word-break: break-word;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+      display: none; align-items: flex-start; justify-content: center;
+      padding: 2rem 1rem; overflow-y: auto; z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+      width: 100%; max-width: 820px; padding: 1.35rem; box-shadow: 0 20px 60px rgba(0,0,0,0.6);
+    }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+    .modal-footer { display: flex; justify-content: flex-end; gap: 0.6rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+
+    /* Toast */
+    #toast {
+      position: fixed; bottom: 1.25rem; right: 1.25rem; z-index: 100;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      padding: 0.7rem 1rem; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      display: none; max-width: 380px; font-size: 0.88rem;
+    }
+    #toast.show { display: block; }
+    #toast.err { border-color: var(--danger); color: #fecaca; }
+    #toast.ok { border-color: var(--success); color: #bbf7d0; }
+
+    .hidden { display: none !important; }
+    .muted { color: var(--muted); }
+    .row-between { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.6rem; }
+    .mt-1 { margin-top: 0.75rem; }
+    .mt-2 { margin-top: 1.25rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="brand">
+      <div class="brand-icon">M</div>
+      <div>
+        <h1>Morphe VPS Autobuilder</h1>
+        <small id="subtitle">Carregando status...</small>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span id="run-pill" class="badge info"><span class="dot"></span> Ocioso</span>
+      <span id="keystore-pill" class="badge">Keystore...</span>
+      <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.82rem;color:var(--muted);">
+        <input type="checkbox" id="chk-force-run"> Forçar
+      </label>
+      <button id="btn-run-now" class="btn-primary" onclick="triggerRun(null)">Executar Agora</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="overview" onclick="switchTab('overview')">Visão Geral</button>
+    <button class="tab" data-tab="apps" onclick="switchTab('apps')">Apps &amp; Patches</button>
+    <button class="tab" data-tab="bundles" onclick="switchTab('bundles')">Bundles &amp; APKs Stock</button>
+    <button class="tab" data-tab="history" onclick="switchTab('history')">Histórico &amp; Logs</button>
+  </nav>
+
+  <!-- TAB 1: VISÃO GERAL -->
+  <section id="tab-overview">
+    <div class="stats-grid">
+      <div class="card">
+        <div class="stat-label">Apps Habilitados</div>
+        <div class="stat-val" id="stat-apps">—</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Última Execução</div>
+        <div class="stat-val" style="font-size:1rem;" id="stat-last-run">—</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Morphe CLI</div>
+        <div class="stat-val" style="font-size:1.1rem;" id="stat-cli">—</div>
+      </div>
+      <div class="card">
+        <div class="stat-label">Agendamento (Cron)</div>
+        <div class="stat-val" style="font-size:1rem;" id="stat-cron">—</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row-between">
+        <h2>Status dos Apps Publicados</h2>
+        <button class="btn-sm" onclick="refreshAll()">Atualizar</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>App</th>
+              <th>Status</th>
+              <th>Versão</th>
+              <th>Bundles</th>
+              <th>Download / Obtainium</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="overview-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mt-2">
+      <div class="row-between">
+        <h3>Log da Última Execução (ao vivo)</h3>
+        <button class="btn-sm" onclick="loadLiveLog()">Atualizar Log</button>
+      </div>
+      <pre id="live-log" class="log-box">Carregando log...</pre>
+    </div>
+  </section>
+
+  <!-- TAB 2: APPS & PATCHES -->
+  <section id="tab-apps" class="hidden">
+    <div class="card">
+      <div class="row-between">
+        <h2>Apps Configurados</h2>
+        <button class="btn-primary" onclick="openAppModal(null)">+ Adicionar App</button>
+      </div>
+      <div class="table-wrap mt-1">
+        <table>
+          <thead>
+            <tr>
+              <th>Ativo</th>
+              <th>App / Pacote</th>
+              <th>Versão / ABI</th>
+              <th>Bundles</th>
+              <th>Patches Customizados</th>
+              <th>Segurança (SHA-256)</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="apps-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: BUNDLES & APKS STOCK -->
+  <section id="tab-bundles" class="hidden">
+    <div class="card">
+      <div class="row-between">
+        <h2>Fontes de Patches (Bundles) e CLI</h2>
+        <button class="btn-primary" onclick="saveBundlesConfig()">Salvar Configurações</button>
+      </div>
+      <div class="form-grid mt-1">
+        <label class="field">
+          <span><strong>Repositório CLI (GitHub)</strong></span>
+          <input type="text" id="cfg-cli-repo" placeholder="MorpheApp/morphe-desktop">
+        </label>
+        <label class="field">
+          <span><strong>ABI Padrão (--striplibs)</strong></span>
+          <input type="text" id="cfg-default-abi" placeholder="arm64-v8a">
+        </label>
+        <label class="field" style="justify-content:flex-end;">
+          <span class="check-row"><label><input type="checkbox" id="cfg-cli-pre"> Usar pre-release do CLI</label></span>
+        </label>
+      </div>
+
+      <h3 class="mt-2">Bundles (.mpp)</h3>
+      <div id="bundles-list"></div>
+      <button class="btn-sm mt-1" onclick="addBundleRow()">+ Adicionar Bundle</button>
+    </div>
+
+    <div class="card mt-2">
+      <div class="row-between">
+        <h2>APKs Stock em Cache (<code>/data/stock-apks</code>)</h2>
+        <div>
+          <input type="file" id="stock-upload-input" accept=".apk,.apkm,.xapk,.apks" class="hidden" onchange="uploadStockApk(this)">
+          <button class="btn-primary btn-sm" onclick="document.getElementById('stock-upload-input').click()">Upload APK Stock</button>
+        </div>
+      </div>
+      <p class="muted" style="font-size:0.84rem;margin-top:0.3rem;">
+        Útil caso algum mirror bloqueie o download automático ou para inspecionar o certificado SHA-256 oficial antes de fixar no app.
+        Nomeie como <code>com.pacote.app-versao.apk</code> (ou <code>.apkm</code>).
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Arquivo</th><th>Tamanho</th><th>Modificado</th><th>Ações</th></tr></thead>
+          <tbody id="stock-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: HISTÓRICO & LOGS -->
+  <section id="tab-history" class="hidden">
+    <div class="card">
+      <div class="row-between">
+        <h2>Histórico de Execuções</h2>
+        <button class="btn-sm" onclick="loadHistory()">Atualizar</button>
+      </div>
+      <div class="table-wrap mt-1">
+        <table>
+          <thead>
+            <tr>
+              <th>Data (UTC)</th>
+              <th>Origem</th>
+              <th>Status</th>
+              <th>Duração</th>
+              <th>Resumo</th>
+              <th>Detalhes / Log</th>
+            </tr>
+          </thead>
+          <tbody id="history-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- MODAL: EDITAR / CRIAR APP & SELETOR DE PATCHES -->
+<div id="app-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="modal-title" style="margin:0;">Editar App</h2>
+      <button class="btn-sm" onclick="closeAppModal()">Fechar</button>
+    </div>
+
+    <div class="form-grid">
+      <label class="field">
+        <span><strong>ID único</strong> (usado na URL Obtainium)</span>
+        <input type="text" id="f-id" placeholder="youtube">
+      </label>
+      <label class="field">
+        <span><strong>Nome de exibição</strong></span>
+        <input type="text" id="f-name" placeholder="YouTube (Morphe)">
+      </label>
+      <label class="field">
+        <span><strong>Package Name</strong></span>
+        <input type="text" id="f-package" placeholder="com.google.android.youtube">
+      </label>
+      <label class="field">
+        <span><strong>Versão</strong> (<code>auto</code> = recomendada)</span>
+        <input type="text" id="f-version" placeholder="auto">
+      </label>
+      <label class="field">
+        <span><strong>Arquitetura (--striplibs)</strong></span>
+        <input type="text" id="f-striplibs" placeholder="arm64-v8a">
+      </label>
+      <label class="field">
+        <span><strong>URL de download direta</strong> (opcional)</span>
+        <input type="url" id="f-download-url" placeholder="https://.../app.apk">
+      </label>
+    </div>
+
+    <div class="check-row mt-1">
+      <label><input type="checkbox" id="f-enabled"> Habilitado no cron</label>
+      <label><input type="checkbox" id="f-exclusive"> Exclusive (só aplicar patches ativados abaixo)</label>
+      <label><input type="checkbox" id="f-force"> Force (ignorar checagem de versão)</label>
+    </div>
+
+    <div class="mt-1">
+      <span style="font-size:0.84rem;color:var(--muted);"><strong>Bundles usados:</strong></span>
+      <div id="f-bundles" class="check-row"></div>
+    </div>
+
+    <div class="mt-2">
+      <div class="row-between">
+        <div>
+          <strong>Seletor Visual de Patches</strong>
+          <small id="patch-rec-ver" class="muted" style="margin-left:0.5rem;"></small>
+        </div>
+        <div style="display:flex;gap:0.4rem;">
+          <button class="btn-sm" id="btn-load-patches" onclick="loadAvailablePatches(false)">Carregar patches do bundle</button>
+          <button class="btn-sm" onclick="loadAvailablePatches(true)">Atualizar cache</button>
+        </div>
+      </div>
+      <input type="text" id="patch-search" placeholder="Filtrar patches por nome ou descrição..." class="mt-1" style="width:100%;" oninput="renderPatchList()">
+      <div id="patch-browser" class="patch-browser">
+        <div class="muted" style="padding:0.75rem;font-size:0.85rem;">
+          Clique em <strong>Carregar patches do bundle</strong> para listar e marcar/desmarcar patches visualmente, ou edite manualmente abaixo.
+        </div>
+      </div>
+    </div>
+
+    <div class="form-grid mt-2">
+      <label class="field">
+        <span><strong>Patches ativados (<code>enable_patches</code>, 1 por linha)</strong></span>
+        <textarea id="f-enable-patches" rows="4" oninput="syncManualPatchesToState()"></textarea>
+      </label>
+      <label class="field">
+        <span><strong>Patches desativados (<code>disable_patches</code>, 1 por linha)</strong></span>
+        <textarea id="f-disable-patches" rows="4" oninput="syncManualPatchesToState()"></textarea>
+      </label>
+    </div>
+
+    <div class="form-grid mt-1">
+      <label class="field">
+        <span><strong>Opções de Patch (JSON)</strong> — ex: <code>{"customName": "YouTube"}</code></span>
+        <textarea id="f-options" rows="4">{}</textarea>
+      </label>
+      <label class="field">
+        <span><strong>Certificados SHA-256 permitidos (1 por linha)</strong></span>
+        <textarea id="f-certs" rows="4" placeholder="3d7a1223... (vazio = apenas checa se é assinado)"></textarea>
+      </label>
+    </div>
+
+    <div class="modal-footer">
+      <button onclick="closeAppModal()">Cancelar</button>
+      <button class="btn-primary" onclick="saveAppModal()">Salvar App</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: VER LOG DE EXECUÇÃO -->
+<div id="log-modal" class="modal-backdrop">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="log-modal-title" style="margin:0;">Log da Execução</h2>
+      <button class="btn-sm" onclick="document.getElementById('log-modal').classList.remove('open')">Fechar</button>
+    </div>
+    <pre id="log-modal-content" class="log-box"></pre>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  let state = {
+    status: null,
+    config: null,
+    history: [],
+    stockApks: [],
+    editingAppId: null,
+    loadedPatches: [],
+    enableSet: new Set(),
+    disableSet: new Set(),
+    pollTimer: null
+  };
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  function fmtBytes(b) {
+    if (!b) return "0 B";
+    const mb = b / (1024 * 1024);
+    return mb >= 1 ? mb.toFixed(1) + " MB" : (b / 1024).toFixed(0) + " KB";
+  }
+
+  function toast(msg, type = "ok") {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.className = "show " + type;
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.className = ""; }, 3800);
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, opts);
+    const ct = res.headers.get("Content-Type") || "";
+    const data = ct.includes("application/json") ? await res.json() : await res.text();
+    if (!res.ok) throw new Error(typeof data === "object" ? (data.error || res.statusText) : data);
+    return data;
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll(".tab").forEach(b => b.classList.toggle("active", b.dataset.tab === name));
+    ["overview", "apps", "bundles", "history"].forEach(t => {
+      document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+    });
+    if (name === "history") loadHistory();
+    if (name === "bundles") loadStockApks();
+  }
+
+  function copyObtainiumUrl(appId) {
+    const url = `${location.origin}/apps/${encodeURIComponent(appId)}/`;
+    navigator.clipboard.writeText(url).then(() => toast("URL copiada para o Obtainium: " + url));
+  }
+
+  async function refreshAll() {
+    try {
+      const [status, config] = await Promise.all([api("/api/status"), api("/api/config")]);
+      state.status = status;
+      state.config = config;
+      renderHeader();
+      renderOverview();
+      renderAppsTable();
+      renderBundlesEditor();
+      loadLiveLog();
+      managePolling();
+    } catch (e) {
+      toast("Erro ao carregar dados: " + e.message, "err");
+    }
+  }
+
+  function managePolling() {
+    clearInterval(state.pollTimer);
+    if (state.status?.is_running) {
+      state.pollTimer = setInterval(async () => {
+        try {
+          state.status = await api("/api/status");
+          renderHeader();
+          renderOverview();
+          await loadLiveLog();
+          if (!state.status.is_running) {
+            clearInterval(state.pollTimer);
+            loadHistory();
+            toast("Execução finalizada!");
+          }
+        } catch (_) {}
+      }, 2500);
+    }
+  }
+
+  function renderHeader() {
+    const s = state.status;
+    if (!s) return;
+    document.getElementById("subtitle").textContent = `Cron: ${s.cron_schedule} (${s.timezone})`;
+    const runPill = document.getElementById("run-pill");
+    const runBtn = document.getElementById("btn-run-now");
+    if (s.is_running) {
+      runPill.className = "badge warn";
+      runPill.innerHTML = '<span class="dot pulse"></span> Executando...';
+      runBtn.disabled = true;
+    } else {
+      runPill.className = "badge ok";
+      runPill.innerHTML = '<span class="dot"></span> Ocioso';
+      runBtn.disabled = false;
+    }
+    const ksPill = document.getElementById("keystore-pill");
+    if (s.keystore_present) {
+      ksPill.className = "badge ok";
+      ksPill.textContent = "Keystore OK";
+    } else {
+      ksPill.className = "badge err";
+      ksPill.textContent = "Keystore Ausente";
+    }
+
+    document.getElementById("stat-apps").textContent = `${s.enabled_apps_count} / ${s.apps_count}`;
+    document.getElementById("stat-last-run").textContent = s.manifest?.last_run_utc || "Nunca";
+    document.getElementById("stat-cli").textContent = s.manifest?.cli_tag || "—";
+    document.getElementById("stat-cron").textContent = s.cron_schedule;
+  }
+
+  function renderOverview() {
+    const apps = state.config?.apps || [];
+    const manifestApps = state.status?.manifest?.apps || {};
+    const tbody = document.getElementById("overview-tbody");
+    if (!apps.length) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted">Nenhum app configurado. Vá em "Apps &amp; Patches" para adicionar.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = apps.map(a => {
+      const m = manifestApps[a.id] || {};
+      const st = !a.enabled ? "disabled" : (m.status || "pendente");
+      const badgeCls = !a.enabled ? "" : st;
+      const dlHtml = m.apk_filename
+        ? `<a href="/apps/${esc(a.id)}/${esc(m.apk_filename)}">${esc(m.apk_filename)}</a>`
+        : '<span class="muted">Sem build</span>';
+      const errHtml = m.error ? `<div style="color:#fca5a5;font-size:0.78rem;margin-top:0.25rem;">${esc(m.error)}</div>` : "";
+      return `<tr>
+        <td><strong>${esc(a.name)}</strong><br><small class="muted"><code>${esc(a.package)}</code></small>${errHtml}</td>
+        <td><span class="badge ${esc(badgeCls)}">${esc(st)}</span></td>
+        <td>${esc(m.app_version || a.version || "auto")}</td>
+        <td><small>${esc((m.bundles || a.bundles || []).join(", "))}</small></td>
+        <td>${dlHtml}<br><button class="btn-sm mt-1" onclick="copyObtainiumUrl('${esc(a.id)}')">Copiar URL Obtainium</button></td>
+        <td>
+          <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+            <button class="btn-sm" ${state.status?.is_running ? "disabled" : ""} onclick="triggerRun('${esc(a.id)}')">Buildar</button>
+            <button class="btn-sm" onclick="openAppModal('${esc(a.id)}')">Editar</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  function renderAppsTable() {
+    const apps = state.config?.apps || [];
+    const tbody = document.getElementById("apps-tbody");
+    if (!apps.length) {
+      tbody.innerHTML = '<tr><td colspan="7" class="muted">Nenhum app configurado.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = apps.map(a => {
+      const en = (a.enable_patches || []).length;
+      const dis = (a.disable_patches || []).length;
+      const certs = (a.allowed_cert_sha256 || []).length;
+      return `<tr>
+        <td><input type="checkbox" ${a.enabled ? "checked" : ""} onchange="toggleAppEnabled('${esc(a.id)}', this.checked)"></td>
+        <td><strong>${esc(a.name)}</strong><br><small class="muted"><code>${esc(a.package)}</code> (id: ${esc(a.id)})</small></td>
+        <td>${esc(a.version || "auto")}<br><small class="muted">${esc(a.striplibs || state.config.default_abi || "all")}</small></td>
+        <td><small>${esc((a.bundles || []).join(", "))}</small></td>
+        <td><small>+${en} ativados / -${dis} desativados${a.exclusive ? " (exclusive)" : ""}</small></td>
+        <td>${certs ? `<span class="badge ok">${certs} fixado(s)</span>` : '<span class="badge warn">Não fixado</span>'}</td>
+        <td>
+          <div style="display:flex;gap:0.35rem;">
+            <button class="btn-sm" onclick="openAppModal('${esc(a.id)}')">Editar</button>
+            <button class="btn-sm btn-danger" onclick="deleteApp('${esc(a.id)}')">Remover</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join("");
+  }
+
+  async function toggleAppEnabled(appId, enabled) {
+    const app = state.config.apps.find(a => a.id === appId);
+    if (!app) return;
+    try {
+      await api(`/api/apps/${encodeURIComponent(appId)}`, {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({...app, enabled})
+      });
+      toast(`App ${appId} ${enabled ? "habilitado" : "desabilitado"}.`);
+      await refreshAll();
+    } catch (e) {
+      toast(e.message, "err");
+      await refreshAll();
+    }
+  }
+
+  async function deleteApp(appId) {
+    if (!confirm(`Remover o app '${appId}' da configuração?`)) return;
+    try {
+      await api(`/api/apps/${encodeURIComponent(appId)}`, { method: "DELETE" });
+      toast(`App '${appId}' removido.`);
+      await refreshAll();
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  async function triggerRun(appId) {
+    const force = document.getElementById("chk-force-run").checked;
+    try {
+      await api("/api/run", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ app_id: appId, force })
+      });
+      toast(appId ? `Execução iniciada para '${appId}'!` : "Execução iniciada para todos os apps!");
+      await refreshAll();
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  async function loadLiveLog() {
+    try {
+      const txt = await api("/api/history/latest/log");
+      const box = document.getElementById("live-log");
+      box.textContent = txt || "Sem logs ainda.";
+      box.scrollTop = box.scrollHeight;
+    } catch (_) {}
+  }
+
+  // --- MODAL DE APP E SELETOR DE PATCHES ---
+  function openAppModal(appId) {
+    state.editingAppId = appId;
+    state.loadedPatches = [];
+    const app = appId ? state.config.apps.find(a => a.id === appId) : {
+      id: "", name: "", package: "", enabled: true, version: "auto",
+      bundles: Object.keys(state.config.bundles || {}),
+      striplibs: state.config.default_abi || "arm64-v8a",
+      exclusive: false, force: false, download_url: "",
+      enable_patches: [], disable_patches: [], options: {}, allowed_cert_sha256: []
+    };
+
+    document.getElementById("modal-title").textContent = appId ? `Editar App: ${app.name}` : "Novo App";
+    const idEl = document.getElementById("f-id");
+    idEl.value = app.id || "";
+    idEl.disabled = Boolean(appId);
+    document.getElementById("f-name").value = app.name || "";
+    document.getElementById("f-package").value = app.package || "";
+    document.getElementById("f-version").value = app.version || "auto";
+    document.getElementById("f-striplibs").value = app.striplibs || "";
+    document.getElementById("f-download-url").value = app.download_url || "";
+    document.getElementById("f-enabled").checked = app.enabled !== false;
+    document.getElementById("f-exclusive").checked = Boolean(app.exclusive);
+    document.getElementById("f-force").checked = Boolean(app.force);
+    document.getElementById("f-enable-patches").value = (app.enable_patches || []).join("\n");
+    document.getElementById("f-disable-patches").value = (app.disable_patches || []).join("\n");
+    document.getElementById("f-options").value = JSON.stringify(app.options || {}, null, 2);
+    document.getElementById("f-certs").value = (app.allowed_cert_sha256 || []).join("\n");
+    document.getElementById("patch-rec-ver").textContent = "";
+    document.getElementById("patch-search").value = "";
+    document.getElementById("patch-browser").innerHTML =
+      '<div class="muted" style="padding:0.75rem;font-size:0.85rem;">Clique em <strong>Carregar patches do bundle</strong> para listar e marcar/desmarcar patches visualmente.</div>';
+
+    state.enableSet = new Set(app.enable_patches || []);
+    state.disableSet = new Set(app.disable_patches || []);
+
+    const bundlesDiv = document.getElementById("f-bundles");
+    const allBundles = Object.keys(state.config.bundles || {});
+    const chosen = new Set(app.bundles || []);
+    bundlesDiv.innerHTML = allBundles.map(bid => `
+      <label><input type="checkbox" class="f-bundle-chk" value="${esc(bid)}" ${chosen.has(bid) ? "checked" : ""}> ${esc(bid)}</label>
+    `).join("");
+
+    document.getElementById("app-modal").classList.add("open");
+  }
+
+  function closeAppModal() {
+    document.getElementById("app-modal").classList.remove("open");
+  }
+
+  function selectedModalBundles() {
+    return Array.from(document.querySelectorAll(".f-bundle-chk:checked")).map(el => el.value);
+  }
+
+  async function loadAvailablePatches(refresh) {
+    const pkg = document.getElementById("f-package").value.trim();
+    const bundles = selectedModalBundles();
+    if (!pkg) { toast("Informe o Package Name primeiro.", "err"); return; }
+    if (!bundles.length) { toast("Selecione pelo menos 1 bundle.", "err"); return; }
+
+    const btn = document.getElementById("btn-load-patches");
+    const box = document.getElementById("patch-browser");
+    btn.disabled = true;
+    box.innerHTML = '<div class="muted" style="padding:0.75rem;">Consultando morphe-desktop list-patches (pode levar alguns segundos na 1ª vez)...</div>';
+    try {
+      const qs = new URLSearchParams({ package: pkg, bundles: bundles.join(","), refresh: refresh ? "1" : "0" });
+      const data = await api(`/api/patches?${qs}`);
+      state.loadedPatches = data.patches || [];
+      document.getElementById("patch-rec-ver").textContent =
+        data.recommended_version ? `Versão recomendada: ${data.recommended_version} (${state.loadedPatches.length} patches)` : `${state.loadedPatches.length} patches encontrados`;
+      renderPatchList();
+    } catch (e) {
+      box.innerHTML = `<div style="padding:0.75rem;color:#fca5a5;">Erro: ${esc(e.message)}</div>`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function renderPatchList() {
+    const box = document.getElementById("patch-browser");
+    if (!state.loadedPatches.length) return;
+    const q = document.getElementById("patch-search").value.trim().toLowerCase();
+    const filtered = state.loadedPatches.filter(p =>
+      !q || p.name.toLowerCase().includes(q) || (p.description || "").toLowerCase().includes(q)
+    );
+    if (!filtered.length) {
+      box.innerHTML = '<div class="muted" style="padding:0.75rem;">Nenhum patch encontrado para o filtro.</div>';
+      return;
+    }
+    box.innerHTML = filtered.map(p => {
+      const isEn = state.enableSet.has(p.name);
+      const isDis = state.disableSet.has(p.name);
+      const isDef = !isEn && !isDis;
+      const encodedName = encodeURIComponent(p.name);
+      return `<div class="patch-item">
+        <div>
+          <div class="patch-name">${esc(p.name)} <small class="muted">(${p.enabled_by_default ? "padrão: ON" : "padrão: OFF"})</small></div>
+          <div class="patch-desc">${esc(p.description || "")}</div>
+        </div>
+        <div class="patch-state-group">
+          <button type="button" class="patch-state-btn ${isDef ? "active-default" : ""}" onclick="setPatchState('${encodedName}','default')">Padrão</button>
+          <button type="button" class="patch-state-btn ${isEn ? "active-enable" : ""}" onclick="setPatchState('${encodedName}','enable')">Ativar</button>
+          <button type="button" class="patch-state-btn ${isDis ? "active-disable" : ""}" onclick="setPatchState('${encodedName}','disable')">Desativar</button>
+        </div>
+      </div>`;
+    }).join("");
+  }
+
+  function setPatchState(encodedName, mode) {
+    const name = decodeURIComponent(encodedName);
+    state.enableSet.delete(name);
+    state.disableSet.delete(name);
+    if (mode === "enable") state.enableSet.add(name);
+    if (mode === "disable") state.disableSet.add(name);
+    document.getElementById("f-enable-patches").value = Array.from(state.enableSet).join("\n");
+    document.getElementById("f-disable-patches").value = Array.from(state.disableSet).join("\n");
+    renderPatchList();
+  }
+
+  function syncManualPatchesToState() {
+    const parseLines = id => document.getElementById(id).value.split("\n").map(s => s.trim()).filter(Boolean);
+    state.enableSet = new Set(parseLines("f-enable-patches"));
+    state.disableSet = new Set(parseLines("f-disable-patches"));
+    renderPatchList();
+  }
+
+  async function saveAppModal() {
+    let optionsObj = {};
+    try {
+      optionsObj = JSON.parse(document.getElementById("f-options").value.trim() || "{}");
+    } catch (e) {
+      toast("JSON inválido no campo Opções de Patch: " + e.message, "err");
+      return;
+    }
+
+    const parseLines = id => document.getElementById(id).value.split("\n").map(s => s.trim()).filter(Boolean);
+    const payload = {
+      id: document.getElementById("f-id").value.trim().toLowerCase(),
+      name: document.getElementById("f-name").value.trim(),
+      package: document.getElementById("f-package").value.trim(),
+      version: document.getElementById("f-version").value.trim() || "auto",
+      striplibs: document.getElementById("f-striplibs").value.trim(),
+      download_url: document.getElementById("f-download-url").value.trim(),
+      enabled: document.getElementById("f-enabled").checked,
+      exclusive: document.getElementById("f-exclusive").checked,
+      force: document.getElementById("f-force").checked,
+      bundles: selectedModalBundles(),
+      enable_patches: parseLines("f-enable-patches"),
+      disable_patches: parseLines("f-disable-patches"),
+      options: optionsObj,
+      allowed_cert_sha256: parseLines("f-certs")
+    };
+
+    try {
+      if (state.editingAppId) {
+        await api(`/api/apps/${encodeURIComponent(state.editingAppId)}`, {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+        toast("App atualizado com sucesso!");
+      } else {
+        await api("/api/apps", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+        toast("App adicionado com sucesso!");
+      }
+      closeAppModal();
+      await refreshAll();
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  // --- BUNDLES ---
+  function renderBundlesEditor() {
+    if (!state.config) return;
+    document.getElementById("cfg-cli-repo").value = state.config.cli_repo || "";
+    document.getElementById("cfg-default-abi").value = state.config.default_abi || "arm64-v8a";
+    document.getElementById("cfg-cli-pre").checked = Boolean(state.config.cli_prerelease);
+
+    const list = document.getElementById("bundles-list");
+    const entries = Object.entries(state.config.bundles || {});
+    list.innerHTML = entries.map(([bid, bcfg]) => bundleRowHtml(bid, bcfg.repo, bcfg.prerelease)).join("");
+  }
+
+  function bundleRowHtml(id = "", repo = "", prerelease = false) {
+    return `<div class="form-grid mt-1 bundle-row" style="align-items:end;">
+      <label class="field"><span>ID do Bundle</span><input type="text" class="b-id" value="${esc(id)}" placeholder="morphe"></label>
+      <label class="field"><span>Repositório GitHub (owner/repo)</span><input type="text" class="b-repo" value="${esc(repo)}" placeholder="MorpheApp/morphe-patches"></label>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;">
+        <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.86rem;"><input type="checkbox" class="b-pre" ${prerelease ? "checked" : ""}> Pre-release</label>
+        <button type="button" class="btn-sm btn-danger" onclick="this.closest('.bundle-row').remove()">Remover</button>
+      </div>
+    </div>`;
+  }
+
+  function addBundleRow() {
+    document.getElementById("bundles-list").insertAdjacentHTML("beforeend", bundleRowHtml());
+  }
+
+  async function saveBundlesConfig() {
+    const bundles = {};
+    document.querySelectorAll(".bundle-row").forEach(row => {
+      const id = row.querySelector(".b-id").value.trim().toLowerCase();
+      const repo = row.querySelector(".b-repo").value.trim();
+      const pre = row.querySelector(".b-pre").checked;
+      if (id && repo) bundles[id] = { repo, prerelease: pre };
+    });
+    try {
+      await api("/api/bundles", {
+        method: "PUT",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+          cli_repo: document.getElementById("cfg-cli-repo").value.trim(),
+          cli_prerelease: document.getElementById("cfg-cli-pre").checked,
+          default_abi: document.getElementById("cfg-default-abi").value.trim(),
+          bundles
+        })
+      });
+      toast("Configurações de bundles salvas!");
+      await refreshAll();
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  // --- STOCK APKS ---
+  async function loadStockApks() {
+    try {
+      const data = await api("/api/stock-apks");
+      state.stockApks = data.files || [];
+      const tbody = document.getElementById("stock-tbody");
+      if (!state.stockApks.length) {
+        tbody.innerHTML = '<tr><td colspan="4" class="muted">Nenhum APK stock em cache.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.stockApks.map(f => `<tr>
+        <td><code>${esc(f.filename)}</code></td>
+        <td>${fmtBytes(f.size_bytes)}</td>
+        <td><small class="muted">${esc(f.modified_at)}</small></td>
+        <td>
+          <div style="display:flex;gap:0.35rem;">
+            <button class="btn-sm" onclick="inspectStockApk('${esc(f.filename)}')">Ler SHA-256</button>
+            <button class="btn-sm btn-danger" onclick="deleteStockApk('${esc(f.filename)}')">Remover</button>
+          </div>
+        </td>
+      </tr>`).join("");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  async function uploadStockApk(input) {
+    const file = input.files?.[0];
+    if (!file) return;
+    toast(`Enviando ${file.name}...`);
+    try {
+      const res = await api("/api/stock-apks/upload", {
+        method: "POST",
+        headers: { "X-Filename": encodeURIComponent(file.name), "Content-Type": "application/octet-stream" },
+        body: file
+      });
+      if (res.cert_sha256?.length) {
+        await navigator.clipboard.writeText(res.cert_sha256[0]).catch(() => {});
+        toast(`Upload OK! SHA-256 copiado: ${res.cert_sha256[0].slice(0, 16)}...`);
+      } else {
+        toast("Upload concluído!");
+      }
+      loadStockApks();
+    } catch (e) {
+      toast("Falha no upload: " + e.message, "err");
+    } finally {
+      input.value = "";
+    }
+  }
+
+  async function inspectStockApk(filename) {
+    try {
+      const res = await api("/api/stock-apks/inspect", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ filename })
+      });
+      const cert = (res.cert_sha256 || []).join("\n");
+      await navigator.clipboard.writeText(cert).catch(() => {});
+      alert(`Certificado SHA-256 de ${filename} (copiado para a área de transferência):\n\n${cert}`);
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  async function deleteStockApk(filename) {
+    if (!confirm(`Apagar ${filename} do cache?`)) return;
+    try {
+      await api(`/api/stock-apks/${encodeURIComponent(filename)}`, { method: "DELETE" });
+      toast("Arquivo removido.");
+      loadStockApks();
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  // --- HISTÓRICO ---
+  async function loadHistory() {
+    try {
+      const data = await api("/api/history");
+      state.history = data.runs || [];
+      const tbody = document.getElementById("history-tbody");
+      if (!state.history.length) {
+        tbody.innerHTML = '<tr><td colspan="6" class="muted">Nenhuma execução registrada ainda.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = state.history.map(r => {
+        const c = r.counts || {};
+        const itemsHtml = (r.items || []).map(it =>
+          `<div style="font-size:0.8rem;margin-top:0.2rem;">
+            <span class="badge ${esc(it.status)}">${esc(it.status)}</span>
+            <strong>${esc(it.name || it.id)}</strong>
+            ${it.app_version ? `v${esc(it.app_version)}` : ""}
+            ${it.error ? `<span style="color:#fca5a5;"> — ${esc(it.error.slice(0, 90))}</span>` : ""}
+          </div>`
+        ).join("");
+        return `<tr>
+          <td><code>${esc(r.started_at)}</code></td>
+          <td><span class="badge">${esc(r.trigger || "scheduled")}${r.force ? " (force)" : ""}</span></td>
+          <td><span class="badge ${esc(r.status)}">${esc(r.status)}</span></td>
+          <td>${esc(r.duration_seconds)}s</td>
+          <td><small>+${c.built || 0} built · ${c.up_to_date || 0} ok · ${c.failed || 0} err</small>${itemsHtml}</td>
+          <td><button class="btn-sm" onclick="viewRunLog('${esc(r.run_id)}')">Ver Log</button></td>
+        </tr>`;
+      }).join("");
+    } catch (e) {
+      toast(e.message, "err");
+    }
+  }
+
+  async function viewRunLog(runId) {
+    document.getElementById("log-modal-title").textContent = `Log — ${runId}`;
+    document.getElementById("log-modal-content").textContent = "Carregando...";
+    document.getElementById("log-modal").classList.add("open");
+    try {
+      const txt = await api(`/api/history/${encodeURIComponent(runId)}/log`);
+      document.getElementById("log-modal-content").textContent = txt;
+    } catch (e) {
+      document.getElementById("log-modal-content").textContent = "Erro: " + e.message;
+    }
+  }
+
+  refreshAll();
+</script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+{
+  "cli_repo": "MorpheApp/morphe-desktop",
+  "cli_prerelease": false,
+  "default_abi": "arm64-v8a",
+  "bundles": {
+    "morphe": {
+      "repo": "MorpheApp/morphe-patches",
+      "prerelease": false
+    }
+  },
+  "apps": [
+    {
+      "id": "youtube",
+      "name": "YouTube (Morphe)",
+      "package": "com.google.android.youtube",
+      "enabled": true,
+      "version": "auto",
+      "bundles": ["morphe"],
+      "striplibs": "arm64-v8a",
+      "enable_patches": [],
+      "disable_patches": [],
+      "options": {},
+      "allowed_cert_sha256": [
+        "3d7a1223019aa39d9ea0e3436ab7c0896bfb4fb679f4de5fe7c23f326c8f994a"
+      ]
+    },
+    {
+      "id": "youtube-music",
+      "name": "YouTube Music (Morphe)",
+      "package": "com.google.android.apps.youtube.music",
+      "enabled": true,
+      "version": "auto",
+      "bundles": ["morphe"],
+      "striplibs": "arm64-v8a",
+      "enable_patches": [],
+      "disable_patches": [],
+      "options": {},
+      "allowed_cert_sha256": [
+        "afb0fed5eeaebdd86f56a97742f4b6b33ef598750ad32d8d5948d72617e1b184"
+      ]
+    },
+    {
+      "id": "reddit",
+      "name": "Reddit (Morphe)",
+      "package": "com.reddit.frontpage",
+      "enabled": false,
+      "version": "auto",
+      "bundles": ["morphe"],
+      "striplibs": "arm64-v8a",
+      "enable_patches": [],
+      "disable_patches": [],
+      "options": {},
+      "allowed_cert_sha256": []
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+# ==============================================================================
+# Caddyfile — Interface Web Admin + Distribuição dos APKs patcheados
+# ==============================================================================
+# MODO 1 (PADRÃO — RECOMENDADO): Tailscale Serve / Acesso Local (127.0.0.1:8080)
+#   Exponha via: tailscale serve --bg http://127.0.0.1:8080
+#   (Tailscale fornece HTTPS automático *.ts.net e autenticação pela sua rede!)
+#
+# MODO 2 (OPCIONAL): Domínio Público com HTTPS automático + Basic Auth
+#   1. No docker-compose.yml, troque ports para "80:80" e "443:443".
+#   2. Substitua ":8080" abaixo pelo seu domínio (ex.: apks.seudominio.com).
+#   3. Descomente o bloco basic_auth e defina BASIC_AUTH_USER e BASIC_AUTH_HASH
+#      no arquivo .env (gere o hash com: docker run --rm caddy:2-alpine caddy hash-password).
+# ==============================================================================
+
+:8080 {
+	# Descomente para exigir usuário e senha (OBRIGATÓRIO se expor na internet pública!)
+	# basic_auth {
+	# 	{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	# }
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
+
+	# APKs patcheados e manifest servidos direto do disco (rápido para o Obtainium)
+	handle /apps/* {
+		root * /srv/output
+		file_server
+	}
+	handle /manifest.json {
+		root * /srv/output
+		file_server
+	}
+
+	# Interface Web de administração e API REST (/ e /api/*)
+	handle {
+		reverse_proxy morphe-builder:8090
+	}
+}
