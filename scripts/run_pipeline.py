@@ -392,8 +392,13 @@ def patch_app(
     result_json = app_work_dir / "result.json"
 
     cmd = [
+        "nice",
+        "-n",
+        "19",
         "java",
         f"-Xmx{JAVA_HEAP_MAX}",
+        "-XX:+UseSerialGC",
+        "-XX:ActiveProcessorCount=1",
         "-jar",
         str(cli_jar),
         "patch",

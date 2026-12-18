@@ -9,19 +9,20 @@ services:
     environment:
       - TZ=${TZ:-America/Sao_Paulo}
       - CRON_SCHEDULE=${CRON_SCHEDULE:-0 3 * * *}
+      - WORK_ROOT=/data/tmp-work
     volumes:
       - ./config:/config
       - ./secrets:/keys:ro
       - ./data:/data
       - ./output:/output
-    tmpfs:
-      - /tmp/morphe-work:size=2G,mode=1777
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
-    # Limita RAM para evitar travar a VPS durante o patch (ajuste conforme sua VPS)
-    mem_limit: ${BUILDER_MEM_LIMIT:-3g}
+    # Limita RAM e CPU para nunca travar outros serviços da VPS durante o patch
+    mem_limit: ${BUILDER_MEM_LIMIT:-1536m}
+    cpus: ${BUILDER_CPU_LIMIT:-1.0}
+    cpu_shares: 128
 
   morphe-server:
     image: caddy:2-alpine
