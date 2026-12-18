@@ -35,6 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
+from apk_downloader import try_download_from_apkpure_api, try_download_from_uptodown_api
 from verify_apk import get_cert_sha256_hashes, verify_apk_signature
 
 logging.basicConfig(
@@ -312,13 +313,23 @@ def obtain_verified_stock_apk(
             apk_path = download_file(session, custom_url, dest_stem.with_suffix(ext))
             downloaded_new = True
 
-        # 2. Redirect direto da API Morphe
+        # 2. APKPure Mobile Version API (resolução exata de versão, sem WebView)
+        if apk_path is None:
+            apk_path = try_download_from_apkpure_api(session, package_name, target_version, dest_stem)
+            downloaded_new = apk_path is not None
+
+        # 3. Uptodown Mobile API (resolução exata de versão + URL assinada da CDN)
+        if apk_path is None:
+            apk_path = try_download_from_uptodown_api(session, package_name, target_version, dest_stem)
+            downloaded_new = apk_path is not None
+
+        # 4. Redirect direto da API Morphe
         if apk_path is None:
             apk_path = try_download_from_morphe_api(session, package_name, target_version, abi, dest_stem)
             downloaded_new = apk_path is not None
 
-        # 3. APKPure fallback
-        if apk_path is None:
+        # 5. APKPure endpoint direto (fallback apenas quando sem versão específica)
+        if apk_path is None and not target_version:
             apk_path = try_download_from_apkpure(session, package_name, target_version, dest_stem)
             downloaded_new = apk_path is not None
 
