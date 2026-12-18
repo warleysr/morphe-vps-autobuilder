@@ -417,6 +417,7 @@
       <label><input type="checkbox" id="f-enabled"> Habilitado no cron</label>
       <label><input type="checkbox" id="f-exclusive"> Exclusive (só aplicar patches ativados abaixo)</label>
       <label><input type="checkbox" id="f-force"> Force (ignorar checagem de versão)</label>
+      <label><input type="checkbox" id="f-include-experimental"> Versões experimentais (<code>--include-experimental</code>)</label>
     </div>
 
     <div class="mt-1">
@@ -622,7 +623,7 @@
       return `<tr>
         <td><strong>${esc(a.name)}</strong><br><small class="muted"><code>${esc(a.package)}</code></small>${errHtml}</td>
         <td><span class="badge ${esc(badgeCls)}">${esc(st)}</span></td>
-        <td>${esc(m.app_version || a.version || "auto")}</td>
+        <td>${esc(m.app_version || a.version || "auto")}${a.include_experimental ? ' <span class="badge warn">exp</span>' : ""}</td>
         <td><small>${esc((m.bundles || a.bundles || []).join(", "))}</small></td>
         <td>${dlHtml}<br><button class="btn-sm mt-1" onclick="copyObtainiumUrl('${esc(a.id)}')">Copiar URL Obtainium</button></td>
         <td>
@@ -649,7 +650,7 @@
       return `<tr>
         <td><input type="checkbox" ${a.enabled ? "checked" : ""} onchange="toggleAppEnabled('${esc(a.id)}', this.checked)"></td>
         <td><strong>${esc(a.name)}</strong><br><small class="muted"><code>${esc(a.package)}</code> (id: ${esc(a.id)})</small></td>
-        <td>${esc(a.version || "auto")}<br><small class="muted">${esc(a.striplibs || state.config.default_abi || "all")}</small></td>
+        <td>${esc(a.version || "auto")}${a.include_experimental ? ' <span class="badge warn">exp</span>' : ""}<br><small class="muted">${esc(a.striplibs || state.config.default_abi || "all")}</small></td>
         <td><small>${esc((a.bundles || []).join(", "))}</small></td>
         <td><small>+${en} ativados / -${dis} desativados${a.exclusive ? " (exclusive)" : ""}</small></td>
         <td>${certs ? `<span class="badge ok">${certs} fixado(s)</span>` : '<span class="badge warn">Não fixado</span>'}</td>
@@ -723,7 +724,7 @@
       id: "", name: "", package: "", enabled: true, version: "auto",
       bundles: Object.keys(state.config.bundles || {}),
       striplibs: state.config.default_abi || "arm64-v8a",
-      exclusive: false, force: false, download_url: "",
+      exclusive: false, force: false, include_experimental: false, download_url: "",
       enable_patches: [], disable_patches: [], options: {}, allowed_cert_sha256: []
     };
 
@@ -739,6 +740,7 @@
     document.getElementById("f-enabled").checked = app.enabled !== false;
     document.getElementById("f-exclusive").checked = Boolean(app.exclusive);
     document.getElementById("f-force").checked = Boolean(app.force);
+    document.getElementById("f-include-experimental").checked = Boolean(app.include_experimental);
     document.getElementById("f-enable-patches").value = (app.enable_patches || []).join("\n");
     document.getElementById("f-disable-patches").value = (app.disable_patches || []).join("\n");
     document.getElementById("f-options").value = JSON.stringify(app.options || {}, null, 2);
@@ -772,6 +774,7 @@
   async function loadAvailablePatches(refresh) {
     const pkg = document.getElementById("f-package").value.trim();
     const bundles = selectedModalBundles();
+    const includeExp = document.getElementById("f-include-experimental").checked;
     if (!pkg) { toast("Informe o Package Name primeiro.", "err"); return; }
     if (!bundles.length) { toast("Selecione pelo menos 1 bundle.", "err"); return; }
 
@@ -780,11 +783,17 @@
     btn.disabled = true;
     box.innerHTML = '<div class="muted" style="padding:0.75rem;">Consultando morphe-desktop list-patches (pode levar alguns segundos na 1ª vez)...</div>';
     try {
-      const qs = new URLSearchParams({ package: pkg, bundles: bundles.join(","), refresh: refresh ? "1" : "0" });
+      const qs = new URLSearchParams({
+        package: pkg,
+        bundles: bundles.join(","),
+        refresh: refresh ? "1" : "0",
+        include_experimental: includeExp ? "1" : "0"
+      });
       const data = await api(`/api/patches?${qs}`);
       state.loadedPatches = data.patches || [];
+      const verLabel = includeExp ? "Versão experimental/mais recente" : "Versão recomendada";
       document.getElementById("patch-rec-ver").textContent =
-        data.recommended_version ? `Versão recomendada: ${data.recommended_version} (${state.loadedPatches.length} patches)` : `${state.loadedPatches.length} patches encontrados`;
+        data.recommended_version ? `${verLabel}: ${data.recommended_version} (${state.loadedPatches.length} patches)` : `${state.loadedPatches.length} patches encontrados`;
       renderPatchList();
     } catch (e) {
       box.innerHTML = `<div style="padding:0.75rem;color:#fca5a5;">Erro: ${esc(e.message)}</div>`;
@@ -861,6 +870,7 @@
       enabled: document.getElementById("f-enabled").checked,
       exclusive: document.getElementById("f-exclusive").checked,
       force: document.getElementById("f-force").checked,
+      include_experimental: document.getElementById("f-include-experimental").checked,
       bundles: selectedModalBundles(),
       enable_patches: parseLines("f-enable-patches"),
       disable_patches: parseLines("f-disable-patches"),

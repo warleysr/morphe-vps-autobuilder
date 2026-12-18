@@ -150,12 +150,25 @@ def fetch_github_release_asset(
     return tag, dest
 
 
-def resolve_recommended_version(cli_jar: Path, bundle_paths: List[Path], package_name: str) -> Optional[str]:
-    """Usa `morphe-desktop list-versions` para descobrir a versão recomendada pelo bundle."""
-    cmd = ["java", f"-Xmx512m", "-jar", str(cli_jar), "list-versions"]
+def _version_sort_key(version: str) -> Tuple[int, ...]:
+    """Converte '21.23.483' em (21, 23, 483) para comparação numérica."""
+    parts = [int(p) for p in re.findall(r"\d+", version)]
+    return tuple(parts)
+
+
+def resolve_recommended_version(
+    cli_jar: Path,
+    bundle_paths: List[Path],
+    package_name: str,
+    include_experimental: bool = False,
+) -> Optional[str]:
+    """Usa `morphe-desktop list-versions` para descobrir a versão recomendada (ou experimental mais recente) pelo bundle."""
+    cmd = ["java", "-Xmx512m", "-jar", str(cli_jar), "list-versions"]
     for bp in bundle_paths:
         cmd += ["--patches", str(bp)]
     cmd += ["-f", package_name]
+    if include_experimental:
+        cmd.append("--include-experimental")
 
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     output = (proc.stdout or "") + "\n" + (proc.stderr or "")
@@ -163,7 +176,9 @@ def resolve_recommended_version(cli_jar: Path, bundle_paths: List[Path], package
         log.warning("list-versions falhou para %s: %s", package_name, output.strip())
         return None
 
-    # A saída lista versões compatíveis ordenadas por contagem de patches (a primeira é a recomendada)
+    # A saída lista versões compatíveis ordenadas por contagem de patches (a primeira é a recomendada).
+    # Quando include_experimental=True, seleciona a maior versão numérica entre as listadas.
+    versions: List[str] = []
     in_pkg_block = False
     for raw_line in output.splitlines():
         line = raw_line.strip()
@@ -173,17 +188,23 @@ def resolve_recommended_version(cli_jar: Path, bundle_paths: List[Path], package
             in_pkg_block = True
             continue
         if in_pkg_block:
+            if line.lower().startswith("package name:"):
+                break
             if line.lower().startswith("any"):
                 continue
             m = VERSION_LINE_RE.search(line)
             if m:
-                return m.group(1)
+                versions.append(m.group(1))
+                if not include_experimental:
+                    return m.group(1)
 
-    # Fallback: primeira versão encontrada na saída se o filtro já restringiu ao pacote
-    for raw_line in output.splitlines():
-        m = VERSION_LINE_RE.search(raw_line)
-        if m:
-            return m.group(1)
+    if versions:
+        return max(versions, key=_version_sort_key) if include_experimental else versions[0]
+
+    # Fallback: versões encontradas na saída se o filtro já restringiu ao pacote
+    fallback_versions = [m.group(1) for raw_line in output.splitlines() if (m := VERSION_LINE_RE.search(raw_line))]
+    if fallback_versions:
+        return max(fallback_versions, key=_version_sort_key) if include_experimental else fallback_versions[0]
     return None
 
 
@@ -613,6 +634,7 @@ def compute_build_key(app_cfg: Dict[str, Any], target_version: Optional[str], bu
             "disable_patches": sorted(app_cfg.get("disable_patches", [])),
             "options": app_cfg.get("options", {}),
             "exclusive": app_cfg.get("exclusive", False),
+            "include_experimental": bool(app_cfg.get("include_experimental", False)),
         },
         sort_keys=True,
     )
@@ -733,9 +755,16 @@ def run(force: bool = False, only_app: Optional[str] = None, trigger: str = "sch
                     raise RuntimeError(f"Nenhum bundle válido configurado para '{app_id}' ({bundle_ids})")
 
                 configured_ver = app_cfg.get("version", "auto")
+                include_experimental = bool(app_cfg.get("include_experimental", False))
                 if configured_ver == "auto":
-                    target_version = resolve_recommended_version(cli_jar, bundle_paths, app_cfg["package"])
-                    log.info("[%s] Versão recomendada detectada: %s", app_id, target_version or "qualquer")
+                    target_version = resolve_recommended_version(
+                        cli_jar,
+                        bundle_paths,
+                        app_cfg["package"],
+                        include_experimental=include_experimental,
+                    )
+                    ver_label = "experimental/mais recente" if include_experimental else "recomendada"
+                    log.info("[%s] Versão %s detectada: %s", app_id, ver_label, target_version or "qualquer")
                 else:
                     target_version = str(configured_ver)
 

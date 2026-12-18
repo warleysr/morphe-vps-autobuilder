@@ -151,6 +151,7 @@ def validate_app_entry(app: Dict[str, Any], valid_bundle_ids: set) -> Dict[str, 
         "striplibs": str(app.get("striplibs", "")).strip(),
         "exclusive": bool(app.get("exclusive", False)),
         "force": bool(app.get("force", False)),
+        "include_experimental": bool(app.get("include_experimental", False)),
         "enable_patches": enable_patches,
         "disable_patches": disable_patches,
         "options": options,
@@ -277,7 +278,12 @@ def parse_list_patches_output(raw_output: str) -> List[Dict[str, Any]]:
     return list(dedup.values())
 
 
-def get_available_patches(package_name: str, bundle_ids: List[str], refresh: bool = False) -> Dict[str, Any]:
+def get_available_patches(
+    package_name: str,
+    bundle_ids: List[str],
+    refresh: bool = False,
+    include_experimental: bool = False,
+) -> Dict[str, Any]:
     if not SAFE_PKG_RE.match(package_name):
         raise ValueError("Package name inválido")
 
@@ -311,7 +317,10 @@ def get_available_patches(package_name: str, bundle_ids: List[str], refresh: boo
         raise ValueError("Nenhum bundle válido encontrado")
 
     cache_key = hashlib.sha256(
-        json.dumps({"pkg": package_name, "cli": cli_tag, "bundles": bundle_tags}, sort_keys=True).encode()
+        json.dumps(
+            {"pkg": package_name, "cli": cli_tag, "bundles": bundle_tags, "exp": include_experimental},
+            sort_keys=True,
+        ).encode()
     ).hexdigest()[:16]
     PATCHES_CACHE_DIR.mkdir(parents=True, exist_ok=True)
     cache_file = PATCHES_CACHE_DIR / f"{cache_key}.json"
@@ -320,6 +329,8 @@ def get_available_patches(package_name: str, bundle_ids: List[str], refresh: boo
         return json.loads(cache_file.read_text(encoding="utf-8"))
 
     cmd = ["java", "-Xmx512m", "-jar", str(cli_jar), "list-patches", "-d", "-o", "-u", "-f", package_name]
+    if include_experimental:
+        cmd.append("--include-experimental")
     for bp in bundle_paths:
         cmd += ["--patches", str(bp)]
 
@@ -329,12 +340,18 @@ def get_available_patches(package_name: str, bundle_ids: List[str], refresh: boo
         raise RuntimeError(f"list-patches falhou: {raw[-600:]}")
 
     parsed = parse_list_patches_output(proc.stdout or "")
-    rec_version = run_pipeline.resolve_recommended_version(cli_jar, bundle_paths, package_name)
+    rec_version = run_pipeline.resolve_recommended_version(
+        cli_jar,
+        bundle_paths,
+        package_name,
+        include_experimental=include_experimental,
+    )
 
     payload = {
         "package": package_name,
         "cli_tag": cli_tag,
         "bundles": bundle_tags,
+        "include_experimental": include_experimental,
         "recommended_version": rec_version,
         "patches": parsed,
         "cached_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -487,7 +504,13 @@ class Handler(BaseHTTPRequestHandler):
                 bundles_raw = (qs.get("bundles") or [""])[0].strip()
                 bundle_ids = [b.strip() for b in bundles_raw.split(",") if b.strip()]
                 refresh = (qs.get("refresh") or ["0"])[0] in ("1", "true", "yes")
-                data = get_available_patches(pkg, bundle_ids, refresh=refresh)
+                include_experimental = (qs.get("include_experimental") or ["0"])[0] in ("1", "true", "yes")
+                data = get_available_patches(
+                    pkg,
+                    bundle_ids,
+                    refresh=refresh,
+                    include_experimental=include_experimental,
+                )
                 self._send_json(data)
                 return
 
