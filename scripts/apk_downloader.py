@@ -223,7 +223,7 @@ def try_download_from_apkpure_api(
             )
             return None
 
-        dest = dest_stem.with_suffix(best.extension)
+        dest = Path(f"{dest_stem}{best.extension}")
         log.info(
             "Baixando via APKPure API: %s v%s (%s, %.1f MB)...",
             package_name,
@@ -449,7 +449,7 @@ def try_download_from_uptodown_api(
             app_id, release.file_id
         )
         ext = ".xapk" if release.kind == "xapk" else ".apk"
-        dest = dest_stem.with_suffix(ext)
+        dest = Path(f"{dest_stem}{ext}")
         log.info(
             "Baixando via Uptodown API: %s v%s (%s)...",
             package_name,

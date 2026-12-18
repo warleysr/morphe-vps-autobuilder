@@ -8,15 +8,25 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+ARG ANDROID_BUILD_TOOLS_URL=https://dl.google.com/android/repository/build-tools_r36.1_linux.zip
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
         python3 \
         python3-requests \
         unzip \
-        apksigner \
         tzdata \
     && rm -rf /var/lib/apt/lists/*
+
+# Install modern official apksigner.jar (supports APK Signature Scheme v3.1 & Target SDK 37+)
+RUN mkdir -p /usr/local/share/apksigner \
+    && curl -fsSL "${ANDROID_BUILD_TOOLS_URL}" -o /tmp/build-tools.zip \
+    && unzip -j -o /tmp/build-tools.zip '*/lib/apksigner.jar' -d /usr/local/share/apksigner \
+    && rm -f /tmp/build-tools.zip \
+    && printf '#!/bin/sh\nexec java -jar /usr/local/share/apksigner/apksigner.jar "$@"\n' > /usr/local/bin/apksigner \
+    && chmod +x /usr/local/bin/apksigner \
+    && apksigner version
 
 # Install supercronic (cron designed for non-root containers)
 RUN case "${TARGETARCH}" in \

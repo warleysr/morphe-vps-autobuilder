@@ -229,7 +229,7 @@ def try_download_from_morphe_api(
         final_url = resp.url
         ext = Path(final_url.split("?")[0]).suffix.lower()
         if ext in {".apk", ".apkm", ".xapk", ".apks"}:
-            dest = dest_stem.with_suffix(ext)
+            dest = Path(f"{dest_stem}{ext}")
             log.info("Baixando APK direto via redirect da API Morphe: %s", final_url)
             download_file(session, final_url, dest)
             if is_valid_zip_archive(dest):
@@ -262,7 +262,7 @@ def try_download_from_apkpure(
         ("XAPK", f"https://d.apkpure.com/b/XAPK/{package_name}?version=latest", ".xapk"),
     ]
     for kind, url, ext in candidates:
-        dest = dest_stem.with_suffix(ext)
+        dest = Path(f"{dest_stem}{ext}")
         try:
             log.info("Tentando download (%s) via APKPure para %s...", kind, package_name)
             with session.get(url, headers=headers, stream=True, timeout=180, allow_redirects=True) as resp:
@@ -310,7 +310,7 @@ def obtain_verified_stock_apk(
         custom_url = app_cfg.get("download_url")
         if custom_url:
             ext = Path(custom_url.split("?")[0]).suffix.lower() or ".apk"
-            apk_path = download_file(session, custom_url, dest_stem.with_suffix(ext))
+            apk_path = download_file(session, custom_url, Path(f"{dest_stem}{ext}"))
             downloaded_new = True
 
         # 2. APKPure Mobile Version API (resolução exata de versão, sem WebView)
@@ -341,7 +341,12 @@ def obtain_verified_stock_apk(
 
     # Verificação criptográfica obrigatória ANTES de patchear
     log.info("Verificando assinatura SHA-256 de %s...", apk_path.name)
-    actual_certs = get_cert_sha256_hashes(apk_path)
+    try:
+        actual_certs = get_cert_sha256_hashes(apk_path)
+    except Exception:
+        if downloaded_new:
+            apk_path.unlink(missing_ok=True)
+        raise
     if not verify_apk_signature(apk_path, allowed_certs):
         if downloaded_new:
             apk_path.unlink(missing_ok=True)
