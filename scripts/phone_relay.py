@@ -145,6 +145,64 @@ def handle_event(
         return True
 
 
+def poll_ntfy_latest(
+    ntfy_url: str,
+    token: str,
+    default_base_url: str = "",
+    since: str = "15m",
+    state_file: Path = Path.home() / ".morphe-relay-last-id",
+    dry_run: bool = False,
+) -> bool:
+    """
+    Busca a mensagem mais recente de `need_stock_apk` no tópico ntfy (poll=1)
+    e processa se ainda não tiver sido tratada. Ideal para MacroDroid Send Intent
+    sem precisar passar argumentos.
+    """
+    poll_url = f"{ntfy_url.rstrip('/')}/json?poll=1&since={since}"
+    log.info("Consultando última mensagem no ntfy (%s)...", poll_url)
+    session = requests.Session()
+    resp = session.get(poll_url, timeout=20)
+    resp.raise_for_status()
+
+    last_seen = state_file.read_text(encoding="utf-8").strip() if state_file.is_file() else ""
+    latest_id = ""
+    latest_payload: Optional[Dict[str, Any]] = None
+
+    for raw_line in resp.text.splitlines():
+        raw_line = raw_line.strip()
+        if not raw_line:
+            continue
+        try:
+            envelope = json.loads(raw_line)
+        except json.JSONDecodeError:
+            continue
+        if envelope.get("event") != "message":
+            continue
+        msg_text = str(envelope.get("message") or "").strip()
+        if not msg_text.startswith("{"):
+            continue
+        try:
+            payload = json.loads(msg_text)
+        except json.JSONDecodeError:
+            continue
+        if payload.get("event") == "need_stock_apk":
+            latest_id = str(envelope.get("id") or "")
+            latest_payload = payload
+
+    if latest_payload is None:
+        log.info("Nenhum pedido need_stock_apk recente nos últimos %s.", since)
+        return False
+
+    if latest_id and latest_id == last_seen:
+        log.info("Mensagem %s já foi processada anteriormente; ignorando.", latest_id)
+        return True
+
+    ok = handle_event(latest_payload, token=token, default_base_url=default_base_url, dry_run=dry_run)
+    if ok and latest_id:
+        state_file.write_text(latest_id, encoding="utf-8")
+    return ok
+
+
 def listen_ntfy(ntfy_url: str, token: str, default_base_url: str = "") -> None:
     stream_url = ntfy_url.rstrip("/") + "/json"
     log.info("Escutando tópico ntfy em streaming: %s", stream_url)
@@ -186,6 +244,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Morphe Phone Relay (Termux / Tasker / MacroDroid)")
     parser.add_argument("--event-json", type=str, default=None, help="JSON do evento recebido do ntfy")
     parser.add_argument("--event-file", type=Path, default=None, help="Arquivo contendo o JSON do evento")
+    parser.add_argument("--poll", action="store_true", help="Busca a última mensagem recente do tópico ntfy e encerra (ideal para MacroDroid Send Intent)")
+    parser.add_argument("--since", type=str, default="15m", help="Janela de busca do --poll (padrão: 15m)")
     parser.add_argument("--listen", action="store_true", help="Escuta o tópico ntfy continuamente")
     parser.add_argument("--ntfy-url", type=str, default=os.environ.get("PHONE_RELAY_NTFY_URL", "").strip())
     parser.add_argument("--token", type=str, default=os.environ.get("PHONE_RELAY_TOKEN", "").strip())
@@ -199,6 +259,19 @@ def main() -> int:
             return 2
         listen_ntfy(args.ntfy_url, token=args.token, default_base_url=args.base_url)
         return 0
+
+    if args.poll:
+        if not args.ntfy_url:
+            log.error("Informe --ntfy-url ou defina PHONE_RELAY_NTFY_URL")
+            return 2
+        ok = poll_ntfy_latest(
+            args.ntfy_url,
+            token=args.token,
+            default_base_url=args.base_url,
+            since=args.since,
+            dry_run=args.dry_run,
+        )
+        return 0 if ok else 1
 
     raw_json = args.event_json
     if args.event_file:
