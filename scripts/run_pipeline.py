@@ -8,7 +8,7 @@ Fluxo por execução:
   3. Para cada app habilitado em /config/apps.json:
      - Descobre a versão recomendada via `list-versions` (quando version == "auto").
      - Checa idempotência e circuit breaker em /data/state.json.
-     - Obtém o APK stock (cache local -> URL direta / Morphe API -> APKPure).
+     - Obtém o APK stock (cache local -> URL customizada -> Morphe Resolver -> APKPure -> APKMirror -> Uptodown -> Aptoide -> Appteka -> F-Droid -> GitHub).
      - Valida rigorosamente o SHA-256 do certificado do APK stock (verify_apk.py).
      - Executa `morphe-desktop patch` assinando com a keystore privada (/keys).
      - Publica atomicamente em /output/apps/<id>/ e remove builds antigos.
@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-from apk_downloader import try_download_from_apkpure_api, try_download_from_uptodown_api
+from apk_downloader import download_stock_apk
 from verify_apk import get_cert_sha256_hashes, verify_apk_signature
 
 logging.basicConfig(
@@ -235,78 +235,6 @@ def is_valid_zip_archive(path: Path) -> bool:
         return False
 
 
-def try_download_from_morphe_api(
-    session: requests.Session,
-    package_name: str,
-    version: Optional[str],
-    abi: str,
-    dest_stem: Path,
-) -> Optional[Path]:
-    """Tenta resolver redirect direto via API do Morphe (funciona se apontar p/ arquivo direto)."""
-    ver = version or "any"
-    api_url = f"https://api.morphe.software/v2/web-search/{package_name}~{ver}~{abi}"
-    try:
-        resp = session.head(api_url, allow_redirects=True, timeout=15)
-        final_url = resp.url
-        ext = Path(final_url.split("?")[0]).suffix.lower()
-        if ext in {".apk", ".apkm", ".xapk", ".apks"}:
-            dest = Path(f"{dest_stem}{ext}")
-            log.info("Baixando APK direto via redirect da API Morphe: %s", final_url)
-            download_file(session, final_url, dest)
-            if is_valid_zip_archive(dest):
-                return dest
-            dest.unlink(missing_ok=True)
-    except Exception as exc:
-        log.debug("Redirect direto via API Morphe indisponível para %s: %s", package_name, exc)
-    return None
-
-
-def try_download_from_apkpure(
-    session: requests.Session,
-    package_name: str,
-    version: Optional[str],
-    dest_stem: Path,
-) -> Optional[Path]:
-    """
-    Tenta baixar o APK/XAPK via endpoint direto do APKPure.
-    Nota: quando `version` é especificado, tenta primeiro a versão exata; caso o APKPure
-    retorne apenas a última versão, o `morphe-desktop` validará compatibilidade de versão.
-    """
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
-            "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-        )
-    }
-    candidates = [
-        ("APK", f"https://d.apkpure.com/b/APK/{package_name}?version=latest", ".apk"),
-        ("XAPK", f"https://d.apkpure.com/b/XAPK/{package_name}?version=latest", ".xapk"),
-    ]
-    for kind, url, ext in candidates:
-        dest = Path(f"{dest_stem}{ext}")
-        try:
-            log.info("Tentando download (%s) via APKPure para %s...", kind, package_name)
-            with session.get(url, headers=headers, stream=True, timeout=180, allow_redirects=True) as resp:
-                if resp.status_code != 200:
-                    continue
-                content_type = resp.headers.get("Content-Type", "").lower()
-                if "text/html" in content_type:
-                    continue
-                tmp = dest.with_suffix(ext + ".part")
-                with open(tmp, "wb") as f:
-                    for chunk in resp.iter_content(chunk_size=1024 * 256):
-                        if chunk:
-                            f.write(chunk)
-                os.replace(tmp, dest)
-                if dest.stat().st_size > 100_000 and is_valid_zip_archive(dest):
-                    return dest
-                dest.unlink(missing_ok=True)
-        except Exception as exc:
-            log.warning("Download APKPure (%s) falhou para %s: %s", kind, package_name, exc)
-            dest.unlink(missing_ok=True)
-    return None
-
-
 def obtain_verified_stock_apk(
     app_cfg: Dict[str, Any],
     target_version: Optional[str],
@@ -325,34 +253,18 @@ def obtain_verified_stock_apk(
         session = http_session(github=False)
         stem_ver = target_version or "latest"
         dest_stem = STOCK_DIR / f"{package_name}-{stem_ver}"
-        apk_path = None
-
-        # 1. URL direta configurada manualmente em apps.json (opcional)
-        custom_url = app_cfg.get("download_url")
-        if custom_url:
-            ext = Path(custom_url.split("?")[0]).suffix.lower() or ".apk"
-            apk_path = download_file(session, custom_url, Path(f"{dest_stem}{ext}"))
-            downloaded_new = True
-
-        # 2. APKPure Mobile Version API (resolução exata de versão, sem WebView)
-        if apk_path is None:
-            apk_path = try_download_from_apkpure_api(session, package_name, target_version, dest_stem)
-            downloaded_new = apk_path is not None
-
-        # 3. Uptodown Mobile API (resolução exata de versão + URL assinada da CDN)
-        if apk_path is None:
-            apk_path = try_download_from_uptodown_api(session, package_name, target_version, dest_stem)
-            downloaded_new = apk_path is not None
-
-        # 4. Redirect direto da API Morphe
-        if apk_path is None:
-            apk_path = try_download_from_morphe_api(session, package_name, target_version, abi, dest_stem)
-            downloaded_new = apk_path is not None
-
-        # 5. APKPure endpoint direto (fallback apenas quando sem versão específica)
-        if apk_path is None and not target_version:
-            apk_path = try_download_from_apkpure(session, package_name, target_version, dest_stem)
-            downloaded_new = apk_path is not None
+        apk_path = download_stock_apk(
+            session=session,
+            package_name=package_name,
+            target_version=target_version,
+            abi=abi,
+            dest_stem=dest_stem,
+            app_name=app_cfg.get("name"),
+            custom_url=app_cfg.get("download_url"),
+            github_repo=app_cfg.get("github_repo"),
+            github_token=GITHUB_TOKEN or None,
+        )
+        downloaded_new = apk_path is not None
 
         if apk_path is None:
             raise RuntimeError(
