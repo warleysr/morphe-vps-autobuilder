@@ -35,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
-from apk_downloader import download_stock_apk
+from apk_downloader import download_stock_apk, resolve_morphe_url
 from verify_apk import get_cert_sha256_hashes, verify_apk_signature
 
 logging.basicConfig(
@@ -63,6 +63,9 @@ GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
 JAVA_HEAP_MAX = os.environ.get("JAVA_HEAP_MAX", "2048m").strip()
 KEEP_BUILDS = int(os.environ.get("KEEP_BUILDS", "3"))
 NOTIFY_WEBHOOK_URL = os.environ.get("NOTIFY_WEBHOOK_URL", "").strip()
+PHONE_RELAY_NTFY_URL = os.environ.get("PHONE_RELAY_NTFY_URL", "").strip()
+PHONE_RELAY_TOKEN = os.environ.get("PHONE_RELAY_TOKEN", "").strip()
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
 
 KEYSTORE_FILE = Path(os.environ.get("KEYSTORE_FILE", "/keys/morphe.jks"))
 KEYSTORE_PASSWORD = os.environ.get("KEYSTORE_PASSWORD", "")
@@ -267,6 +270,7 @@ def obtain_verified_stock_apk(
         downloaded_new = apk_path is not None
 
         if apk_path is None:
+            _notify_phone_relay(session, app_cfg, target_version, abi)
             raise RuntimeError(
                 f"Não foi possível baixar o APK stock de {package_name} (v{stem_ver}). "
                 f"Você pode colocar o arquivo manualmente em ./data/stock-apks/{package_name}-{stem_ver}.apk"
@@ -517,6 +521,51 @@ def send_notification(title: str, message: str) -> None:
         )
     except Exception as exc:
         log.warning("Falha ao enviar notificação webhook: %s", exc)
+
+
+def _notify_phone_relay(
+    session: requests.Session,
+    app_cfg: Dict[str, Any],
+    target_version: Optional[str],
+    abi: str,
+) -> None:
+    """
+    Envia um evento estruturado para o tópico ntfy dedicado (PHONE_RELAY_NTFY_URL)
+    para que o celular baixe o APK stock pelo IP residencial/4G e envie via POST
+    para /api/relay/upload.
+    """
+    if not PHONE_RELAY_NTFY_URL:
+        return
+    package_name = app_cfg["package"]
+    stem_ver = target_version or "latest"
+    resolver_url = resolve_morphe_url(session, package_name, target_version, abi)
+    upload_url = f"{PUBLIC_BASE_URL}/api/relay/upload" if PUBLIC_BASE_URL else ""
+    payload = {
+        "event": "need_stock_apk",
+        "app_id": app_cfg["id"],
+        "app_name": app_cfg.get("name", app_cfg["id"]),
+        "package": package_name,
+        "version": target_version or "",
+        "abi": abi,
+        "filename": f"{package_name}-{stem_ver}.apk",
+        "resolver_url": resolver_url or "",
+        "upload_url": upload_url,
+    }
+    try:
+        resp = requests.post(
+            PHONE_RELAY_NTFY_URL,
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={
+                "Title": f"Morphe Relay: {app_cfg['id']} v{stem_ver}",
+                "Tags": "package,calling",
+                "User-Agent": USER_AGENT,
+            },
+            timeout=15,
+        )
+        resp.raise_for_status()
+        log.info("[%s] Solicitação enviada ao Phone Relay via ntfy (v%s).", app_cfg["id"], stem_ver)
+    except Exception as exc:
+        log.warning("[%s] Falha ao enviar solicitação ao Phone Relay: %s", app_cfg["id"], exc)
 
 
 def load_state() -> Dict[str, Any]:

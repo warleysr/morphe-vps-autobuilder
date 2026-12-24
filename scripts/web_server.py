@@ -18,6 +18,7 @@ Segurança:
 
 import fcntl
 import hashlib
+import hmac
 import json
 import logging
 import os
@@ -25,6 +26,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,7 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, unquote, urlparse
 
 import run_pipeline
-from verify_apk import get_cert_sha256_hashes
+from verify_apk import get_cert_sha256_hashes, verify_apk_signature
 
 logging.basicConfig(
     level=logging.INFO,
@@ -44,6 +46,7 @@ log = logging.getLogger("morphe-web")
 
 WEB_DIR = Path(os.environ.get("WEB_DIR", "/app/web"))
 WEB_PORT = int(os.environ.get("WEB_PORT", "8090"))
+PHONE_RELAY_TOKEN = os.environ.get("PHONE_RELAY_TOKEN", "").strip()
 PATCHES_CACHE_DIR = run_pipeline.DATA_DIR / "patches-cache"
 MAX_UPLOAD_BYTES = 512 * 1024 * 1024  # 512 MB
 
@@ -402,6 +405,48 @@ def trigger_manual_run(app_id: Optional[str] = None, force: bool = False) -> Dic
     return {"started": True, **_active_meta}
 
 
+def schedule_manual_run(app_id: Optional[str] = None, force: bool = True) -> Dict[str, Any]:
+    """
+    Dispara imediatamente o build; se outra execução estiver em andamento, aguarda
+    em background (até 15 min) e dispara assim que o lock ficar livre.
+    """
+    try:
+        return {"queued": False, **trigger_manual_run(app_id=app_id, force=force)}
+    except BlockingIOError:
+        def _wait_and_run() -> None:
+            deadline = time.monotonic() + 900
+            while time.monotonic() < deadline:
+                time.sleep(5)
+                if not is_pipeline_running():
+                    try:
+                        trigger_manual_run(app_id=app_id, force=force)
+                        log.info("Phone Relay disparou rebuild agendado para app=%s", app_id or "all")
+                        return
+                    except BlockingIOError:
+                        continue
+                    except Exception as exc:
+                        log.warning("Falha ao disparar rebuild agendado do Phone Relay: %s", exc)
+                        return
+            log.warning("Timeout aguardando pipeline livre para rebuild do Phone Relay (app=%s)", app_id or "all")
+
+        threading.Thread(target=_wait_and_run, daemon=True).start()
+        return {"started": False, "queued": True, "app_id": app_id, "force": force}
+
+
+def _check_relay_auth(headers: Any) -> Tuple[bool, int, str]:
+    if not PHONE_RELAY_TOKEN:
+        return False, HTTPStatus.SERVICE_UNAVAILABLE, "Phone Relay não configurado (defina PHONE_RELAY_TOKEN no .env)"
+    auth = str(headers.get("Authorization", "")).strip()
+    token = ""
+    if auth.lower().startswith("bearer "):
+        token = auth[7:].strip()
+    elif headers.get("X-Relay-Token"):
+        token = str(headers.get("X-Relay-Token", "")).strip()
+    if not token or not hmac.compare_digest(token, PHONE_RELAY_TOKEN):
+        return False, HTTPStatus.UNAUTHORIZED, "Token do Phone Relay inválido ou ausente"
+    return True, HTTPStatus.OK, ""
+
+
 def list_stock_apks() -> List[Dict[str, Any]]:
     run_pipeline.STOCK_DIR.mkdir(parents=True, exist_ok=True)
     items = []
@@ -601,6 +646,96 @@ class Handler(BaseHTTPRequestHandler):
 
                 self._send_json(
                     {"filename": safe_name, "size_bytes": dest.stat().st_size, "cert_sha256": certs, "cert_error": cert_error},
+                    HTTPStatus.CREATED,
+                )
+                return
+
+            if path == "/api/relay/upload":
+                ok, err_status, err_msg = _check_relay_auth(self.headers)
+                if not ok:
+                    self._send_json({"error": err_msg}, err_status)
+                    return
+
+                qs = parse_qs(parsed.query)
+                raw_name = unquote(self.headers.get("X-Filename") or (qs.get("filename") or [""])[0]).strip()
+                safe_name = Path(raw_name).name
+                if not safe_name or Path(safe_name).suffix.lower() not in ALLOWED_APK_EXTS:
+                    self._send_json(
+                        {"error": "Nome de arquivo inválido (use .apk, .apkm, .xapk ou .apks)"},
+                        HTTPStatus.BAD_REQUEST,
+                    )
+                    return
+
+                app_id = unquote(self.headers.get("X-App-Id") or (qs.get("app_id") or [""])[0]).strip().lower() or None
+                if app_id and not SAFE_ID_RE.match(app_id):
+                    self._send_json({"error": "app_id inválido"}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                auto_build_raw = (self.headers.get("X-Auto-Build") or (qs.get("auto_build") or ["1"])[0]).strip().lower()
+                auto_build = auto_build_raw not in ("0", "false", "no")
+
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > MAX_UPLOAD_BYTES:
+                    self._send_json({"error": "Tamanho de arquivo inválido (máx 512 MB)"}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                run_pipeline.STOCK_DIR.mkdir(parents=True, exist_ok=True)
+                dest = run_pipeline.STOCK_DIR / safe_name
+                tmp = dest.with_suffix(dest.suffix + ".relay")
+                remaining = length
+                try:
+                    with open(tmp, "wb") as f:
+                        while remaining > 0:
+                            chunk = self.rfile.read(min(remaining, 1024 * 256))
+                            if not chunk:
+                                break
+                            f.write(chunk)
+                            remaining -= len(chunk)
+                    if tmp.stat().st_size < 100_000 or not run_pipeline.is_valid_zip_archive(tmp):
+                        tmp.unlink(missing_ok=True)
+                        self._send_json({"error": "Arquivo enviado não é um APK/ZIP válido"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    os.replace(tmp, dest)
+                except Exception:
+                    tmp.unlink(missing_ok=True)
+                    raise
+
+                # Verifica assinatura SHA-256 contra apps.json antes de aceitar
+                try:
+                    certs = sorted(get_cert_sha256_hashes(dest))
+                except Exception as exc:
+                    dest.unlink(missing_ok=True)
+                    self._send_json({"error": f"Falha ao verificar certificado do APK: {exc}"}, HTTPStatus.BAD_REQUEST)
+                    return
+
+                if app_id:
+                    cfg = load_config()
+                    app_cfg = next((a for a in cfg.get("apps", []) if a.get("id") == app_id), None)
+                    allowed_certs = (app_cfg or {}).get("allowed_cert_sha256", [])
+                    if allowed_certs and not verify_apk_signature(dest, allowed_certs):
+                        dest.unlink(missing_ok=True)
+                        self._send_json(
+                            {
+                                "error": f"Assinatura SHA-256 inválida para '{app_id}'. Arquivo descartado.",
+                                "cert_sha256": certs,
+                            },
+                            HTTPStatus.FORBIDDEN,
+                        )
+                        return
+
+                log.info("Phone Relay recebeu %s (%.1f MB, app=%s)", safe_name, dest.stat().st_size / (1024 * 1024), app_id or "-")
+                build_info: Optional[Dict[str, Any]] = None
+                if auto_build:
+                    build_info = schedule_manual_run(app_id=app_id, force=True)
+
+                self._send_json(
+                    {
+                        "filename": safe_name,
+                        "size_bytes": dest.stat().st_size,
+                        "cert_sha256": certs,
+                        "app_id": app_id,
+                        "build": build_info,
+                    },
                     HTTPStatus.CREATED,
                 )
                 return

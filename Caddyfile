@@ -14,7 +14,11 @@
 
 :8080 {
 	# Descomente para exigir usuário e senha (OBRIGATÓRIO se expor na internet pública!)
-	# basic_auth {
+	# O endpoint /api/relay/* usa autenticação própria via Bearer Token (PHONE_RELAY_TOKEN).
+	# @not_relay {
+	# 	not path /api/relay/*
+	# }
+	# basic_auth @not_relay {
 	# 	{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
 	# }
 
